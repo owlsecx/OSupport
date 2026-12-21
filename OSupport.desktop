@@ -1,0 +1,14 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OSupport
+GenericName=Incident & System Reporting
+Comment=Incident and system reporting tool with optional Telegram delivery (tokens via env, dry-run default)
+Exec=/usr/bin/OSupport
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=OCore;
+Keywords=OSupport;owlsec;incident;report;support;
+StartupNotify=true
