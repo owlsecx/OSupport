@@ -8,7 +8,7 @@ version = "1.0"
 description = "Incident and system reporting tool — collects platform, resource and network details into a structured report for support and triage, with optional relay to a configured endpoint (tokens via environment variables) and a dark desktop UI"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ['incident', 'report', 'support', 'system-info', 'owlsec']
 classifiers = [
