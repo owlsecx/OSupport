@@ -5,7 +5,7 @@ from .deps import os
 # ================= OWL OS METADATA =================
 PROJECT_NAME = "OSupport"
 APP_NAME = "Incident & System Reporting"
-VERSION = "v1.0"
+VERSION = "v2.0.0"
 DEVELOPER = "khaled.s.haddad"
 WEBSITE = "owlsec.org"
 YEAR = "2026"
@@ -21,3 +21,6 @@ FONT = "Consolas"
 # TELEGRAM CONFIG
 BOT_TOKEN = os.environ.get("OWL_TG_BOT_TOKEN", "")
 CHAT_ID = os.environ.get("OWL_TG_CHAT_ID", "")
+
+# REPORTS THAT WERE NOT SENT
+REPORT_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "osupport")

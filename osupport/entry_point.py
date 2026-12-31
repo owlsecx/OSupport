@@ -1,5 +1,8 @@
 
 
+import signal
+import tkinter
+
 from .deps import platform, sys
 from .constants import BOT_TOKEN
 from .deps import argparse
@@ -36,5 +39,19 @@ def main_guard():
     _args, _ = _ap.parse_known_args()
     if _args.self_test:
         raise SystemExit(run_self_test())
-    app = OwlOSLightApp()
+    try:
+        app = OwlOSLightApp()
+    except tkinter.TclError as e:
+        raise SystemExit(f"OSupport: cannot open the window, a desktop session is required ({e})")
+    pressed = []
+    signal.signal(signal.SIGINT, lambda *_: pressed.append(1))
+
+    def look():
+        if pressed:
+            app.report_callback_exception = lambda *_: None     # an open dialog ends with the window
+            app.destroy()
+        else:
+            app.after(250, look)
+
+    look()
     app.mainloop()

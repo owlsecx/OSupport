@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osupport"
-version = "1.0"
+version = "2.0.0"
 description = "Incident and system reporting tool — collects platform, resource and network details into a structured report for support and triage, with optional relay to a configured endpoint (tokens via environment variables) and a dark desktop UI"
 readme = "README.md"
 requires-python = ">=3.8"

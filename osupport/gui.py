@@ -1,6 +1,7 @@
 
 
 from .deps import datetime, filedialog, messagebox, os, platform, psutil, requests, scrolledtext, socket, tk, ttk
+from .report import message_parts, post, save_report
 from .constants import ACCENT, APP_NAME, BG, BOT_TOKEN, CHAT_ID, FONT, PRIMARY, PROJECT_NAME, SIDEBAR_BG, STATUS_BG, VERSION, WEBSITE, YEAR
 
 class OwlOSLightApp(tk.Tk):
@@ -110,6 +111,11 @@ class OwlOSLightApp(tk.Tk):
         self.type_combo.current(0)
         self.type_combo.pack(fill="x", padx=12)
 
+        tk.Label(left, text="Describe the problem:", fg=PRIMARY, bg=SIDEBAR_BG, font=(FONT, 9)).pack(anchor="w", padx=12, pady=(12, 4))
+        self.message = scrolledtext.ScrolledText(left, height=8, width=30, bg="#111", fg=PRIMARY, wrap="word",
+                                                 insertbackground=PRIMARY, font=(FONT, 10))
+        self.message.pack(fill="x", padx=12)
+
         # Agreement
         self.attach_sysinfo = tk.BooleanVar(value=True)
         self.check_btn = tk.Checkbutton(left, text="Attach System Intelligence", variable=self.attach_sysinfo, 
@@ -185,17 +191,23 @@ class OwlOSLightApp(tk.Tk):
             self.image_label.config(text=f"Attached: {os.path.basename(file_path)}", fg=PRIMARY)
             self.log_message(f"Image attached: {os.path.basename(file_path)}")
 
-    def collect_system_info(self):
+    def collect_system_info(self, online=True):
         try:
             mem = psutil.virtual_memory()
             disk = psutil.disk_usage('/')
+            public_ip = "not asked (nothing is sent)"
+            if online:
+                try:
+                    r = requests.get('https://api.ipify.org', timeout=5)
+                    public_ip = r.text.strip() if r.ok else "unknown"
+                except requests.RequestException:
+                    public_ip = "Hidden/Offline"
             try:
-                public_ip = requests.get('https://api.ipify.org', timeout=5).text
-            except:
-                public_ip = "Hidden/Offline"
-            local_ip = socket.gethostbyname(socket.gethostname())
+                local_ip = socket.gethostbyname(socket.gethostname())
+            except OSError:
+                local_ip = "unknown"
             battery = psutil.sensors_battery()
-            batt_status = f"{battery.percent}%" if battery else "A/C Power"
+            batt_status = f"{battery.percent:.0f}%" if battery else "A/C Power"
 
             return (
                 f"🌐 Public IP: {public_ip}\n"
@@ -212,41 +224,52 @@ class OwlOSLightApp(tk.Tk):
     def send_report(self):
         name = self.name_entry.get().strip() or "Unknown_Node"
         msg_type = self.type_combo.get()
-        message = self.details.get("1.0", tk.END).strip()
-
-        self.log_message("Attempting to sync with OWL HQ...")
-        if not BOT_TOKEN or not CHAT_ID:
-            self.log_message("DRY-RUN: OWL_TG_BOT_TOKEN/OWL_TG_CHAT_ID not set — local report only.")
-            self.tree.insert("", 0, values=(datetime.now().strftime("%H:%M:%S"), "Dry-run (no token)", "INFO"))
-            messagebox.showinfo("Dry-run", "No Telegram credentials configured.\nSet OWL_TG_BOT_TOKEN and OWL_TG_CHAT_ID to enable delivery.\nReport kept local.")
+        message = self.message.get("1.0", tk.END).strip()
+        if not message:
+            messagebox.showwarning("Nothing to report", "Describe the problem first.")
             return
-        
-        report_content = f"<b>🦉 INCOMING DATA PACKET</b>\n\n"
-        report_content += f"<b>👤 Source:</b> {name}\n"
-        report_content += f"<b>📂 Category:</b> {msg_type}\n"
-        
-        if self.attach_sysinfo.get():
-            report_content += f"\n<b>🛠 Technical Profile:</b>\n<code>{self.collect_system_info()}</code>\n"
-        
-        report_content += f"\n<b>📅 Timestamp:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
 
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        online = bool(BOT_TOKEN and CHAT_ID)
+        profile = self.collect_system_info(online) if self.attach_sysinfo.get() else ""
+
+        if not online:
+            self.log_message("OWL_TG_BOT_TOKEN/OWL_TG_CHAT_ID not set — nothing is sent.")
+            self.finish(name, msg_type, message, profile, now, "Not sent (no token)", "SAVED",
+                        "No Telegram credentials configured.\n"
+                        "Set OWL_TG_BOT_TOKEN and OWL_TG_CHAT_ID to enable delivery.")
+            return
+
+        self.log_message("Sending the report...")
+        self.update_idletasks()
         try:
-            # Send Text
-            text_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-            requests.post(text_url, data={"chat_id": CHAT_ID, "text": report_content, "parse_mode": "HTML"}, timeout=15)
-
-            # Send Image
+            for part in message_parts(name, msg_type, message, profile, now):
+                post("sendMessage", data={"chat_id": CHAT_ID, "text": part, "parse_mode": "HTML"}, timeout=15)
             if self.image_path:
-                img_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
                 with open(self.image_path, "rb") as photo:
-                    requests.post(img_url, data={"chat_id": CHAT_ID}, files={"photo": photo}, timeout=20)
+                    post("sendPhoto", data={"chat_id": CHAT_ID}, files={"photo": photo}, timeout=60)
+        except (OSError, ValueError) as e:
+            why = str(e).replace(BOT_TOKEN, "***")      # the address holds the token
+            self.log_message(f"Not sent: {why}")
+            self.finish(name, msg_type, message, profile, now, "Not sent", "FAILED", f"Telegram did not take the report:\n{why}")
+            return
 
-            self.tree.insert("", 0, values=(datetime.now().strftime("%H:%M:%S"), "Packet Transmitted", "SUCCESS"))
-            messagebox.showinfo("Success", "Data Packet Sent Successfully to Owl.")
-            self.log_message("Transmission successful.")
-        except Exception as e:
-            self.tree.insert("", 0, values=(datetime.now().strftime("%H:%M:%S"), "Packet Drop", "FAILED"))
-            messagebox.showerror("Error", f"Failed to send data: {e}")
+        self.tree.insert("", 0, values=(datetime.now().strftime("%H:%M:%S"), "Report sent", "SUCCESS"))
+        self.log_message("Telegram accepted the report.")
+        messagebox.showinfo("Success", "The report was delivered to Telegram.")
+
+    def finish(self, name, msg_type, message, profile, now, event, status, reason):
+        """Keep a report that could not be delivered in a file."""
+        try:
+            path = save_report(name, msg_type, message, profile, now, self.image_path)
+        except OSError as e:
+            self.tree.insert("", 0, values=(datetime.now().strftime("%H:%M:%S"), event, "FAILED"))
+            messagebox.showerror("Error", f"{reason}\n\nThe report could not be saved either: {e}")
+            return
+        self.tree.insert("", 0, values=(datetime.now().strftime("%H:%M:%S"), event, status))
+        self.log_message(f"Report saved: {path}")
+        show = messagebox.showerror if status == "FAILED" else messagebox.showinfo
+        show("Not sent", f"{reason}\n\nThe report is saved in\n{path}")
 
     def show_help(self):
         help_win = tk.Toplevel(self)
@@ -263,10 +286,12 @@ class OwlOSLightApp(tk.Tk):
 
 1. IDENTIFICATION: Enter your node name or ID.
 2. CATEGORY: Select the type of data packet.
-3. SCREENSHOT: (Optional) Attach a visual report.
-4. INTELLIGENCE: Keep 'Attach System Intelligence' 
+3. DESCRIPTION: Write what happened.
+4. SCREENSHOT: (Optional) Attach a visual report.
+5. INTELLIGENCE: Keep 'Attach System Intelligence' 
    checked for full technical profiling.
-5. TRANSMISSION: Click 'SUBMIT' to sync with HQ.
+6. TRANSMISSION: Click 'SUBMIT'. Without Telegram
+   credentials the report is saved in a file.
 
         """
         content.insert(tk.END, help_text)
@@ -277,6 +302,7 @@ class OwlOSLightApp(tk.Tk):
 
     def clear_fields(self):
         self.name_entry.delete(0, tk.END)
+        self.message.delete("1.0", tk.END)
         self.details.delete("1.0", tk.END)
         self.image_path = None
         self.image_label.config(text="No file attached", fg="gray")
