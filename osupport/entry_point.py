@@ -1,13 +1,9 @@
 
 
 import signal
-import tkinter
-
 from .deps import platform, sys
 from .constants import BOT_TOKEN
 from .deps import argparse
-from .gui import OwlOSLightApp
-
 # === OWL TRACK-D SELF-TEST HOOK ===
 def run_self_test() -> int:
     print("OSupport Self-Test (offline)")
@@ -36,9 +32,15 @@ def run_self_test() -> int:
 def main_guard():
     _ap = argparse.ArgumentParser(prog="OSupport")
     _ap.add_argument("--self-test", action="store_true")
+    _ap.add_argument("-V", "--version", action="version", version="OSupport 2.0.0")
     _args, _ = _ap.parse_known_args()
     if _args.self_test:
         raise SystemExit(run_self_test())
+    try:
+        import tkinter
+        from .gui import OwlOSLightApp
+    except ImportError as e:
+        raise SystemExit(f'OSupport: cannot open the window, tkinter/X11 libraries are required ({e})')
     try:
         app = OwlOSLightApp()
     except tkinter.TclError as e:
